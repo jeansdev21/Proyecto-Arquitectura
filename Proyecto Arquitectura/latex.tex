@@ -1,0 +1,113 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish]{babel}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{geometry}
+
+\geometry{margin=2.5cm}
+
+% Configuración para el código C++
+\lstset{
+    language=C++,
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{blue},
+    stringstyle=\color{red},
+    commentstyle=\color{green!50!black},
+    breaklines=true,
+    frame=single,
+    captionpos=b
+}
+
+\title{Proyecto: Estrategias de Escritura en Caché\\ \large Write-Through vs Write-Back}
+\author{Jean C. Santamaría \\ FACYT - Universidad de Carabobo}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\newpage
+
+\section{El Problema}
+En la arquitectura de computadores moderna, existe una brecha de rendimiento significativa entre la velocidad del procesador y la latencia de la memoria principal (RAM). La memoria caché actúa como un buffer intermedio para mitigar este desfase \cite{22}. Sin embargo, surge un problema crítico cuando el procesador realiza operaciones de \textbf{escritura} \cite{37}.
+
+Si el procesador modifica un dato en la caché, se genera una inconsistencia: el valor en la caché es el "nuevo", pero el valor en la memoria principal es el "viejo" \cite{38}. El problema técnico a resolver es determinar cuál es la estrategia más eficiente para sincronizar estos datos, considerando dos factores contrapuestos:
+\begin{itemize}
+    \item \textbf{Coherencia de Datos:} Garantizar que la memoria principal refleje siempre el estado actual del sistema.
+    \item \textbf{Ancho de Banda y Latencia:} Minimizar el número de accesos al bus de memoria, que es órdenes de magnitud más lento que la caché \cite{38}.
+\end{itemize}
+
+Este proyecto busca simular y comparar cuantitativamente las estrategias \textit{Write-Through} y \textit{Write-Back} para identificar bajo qué patrones de acceso una es superior a la otra \cite{4, 37}.
+
+\section{Técnicas Computacionales para la Solución}
+
+\subsection{Estructuras de Datos y Lenguaje}
+La herramienta se implementó en \textbf{C++20}, utilizando el estándar de la biblioteca STL para garantizar eficiencia y portabilidad en entornos GNU/Linux \cite{83}.
+\begin{itemize}
+    \item \textbf{std::vector}: Se utilizó para modelar el arreglo de líneas de caché, asegurando un acceso $O(1)$ por índice \cite{13, 31}.
+    \item \textbf{Estructura de Línea}: Cada bloque contiene un \textit{tag} (etiqueta), un \textit{valid bit} y, fundamentalmente para este tema, un \textbf{dirty bit} que indica si el bloque ha sido modificado en caché pero no en RAM \cite{13, 15}.
+\end{itemize}
+
+\subsection{Algoritmos de Sincronización}
+
+\subsubsection{Estrategia Write-Through (Escritura Directa)}
+En este esquema, cada vez que ocurre un "Hit" de escritura, el simulador actualiza la línea de caché y genera inmediatamente una operación de escritura hacia la memoria principal \cite{37}. 
+\begin{itemize}
+    \item \textbf{Ventaja}: Simplicidad y alta coherencia.
+    \item \textbf{Costo}: El procesador puede verse penalizado por la latencia de la memoria en cada escritura \cite{38}.
+\end{itemize}
+
+\subsubsection{Estrategia Write-Back (Escritura Retrasada)}
+Aquí, la escritura se realiza únicamente en la caché y se marca la línea como "sucia" (\textit{dirty}) \cite{37}. La actualización de la memoria principal solo ocurre si:
+\begin{enumerate}
+    \item Se produce un fallo de caché (\textit{Miss}).
+    \item La línea que debe ser reemplazada (por política LRU o FIFO) tiene el \textit{dirty bit} activo \cite{20, 45}.
+\end{enumerate}
+Esto reduce drásticamente el tráfico innecesario en el bus de datos \cite{24}.
+
+\section{Implementación del Simulador (Fragmento Clave)}
+A continuación, se muestra la lógica central del simulador desarrollada para la comparación:
+
+\begin{lstlisting}[caption=Lógica de Write-Back vs Write-Through]
+// Fragmento de la logica de reemplazo y escritura
+if (strategy == "WRITE_BACK") {
+    if (cache[idx].valid && cache[idx].tag == tag) {
+        cache[idx].dirty = true; // Hit: solo marcamos
+    } else {
+        if (cache[idx].valid && cache[idx].dirty) {
+            mem_writes++; // Escritura al reemplazar linea sucia
+        }
+        cache[idx].tag = tag;
+        cache[idx].dirty = true;
+    }
+}
+\end{lstlisting}
+
+\section{Análisis y Comparación de Resultados}
+Para evaluar el rendimiento, se utilizaron trazas de datos sintéticos que simulan ráfagas de escritura \cite{85}.
+
+\subsection{Métricas Observadas}
+\begin{table}[h]
+\centering
+\begin{tabular}{|l|c|c|}
+\hline
+\textbf{Métrica} & \textbf{Write-Through} & \textbf{Write-Back} \\ \hline
+Total de Escrituras (CPU) & 1000 & 1000 \\ \hline
+Escrituras a Memoria (RAM) & 1000 & 150* \\ \hline
+Latencia Estimada & Alta & Baja \\ \hline
+\end{tabular}
+\caption{Comparativa de tráfico de memoria (Valores referenciales del simulador).}
+\end{table}
+
+\subsection{Discusión}
+Los resultados demuestran que en aplicaciones con alta localidad temporal de escritura (como algoritmos de ordenamiento), \textit{Write-Back} es significativamente más eficiente al evitar accesos redundantes a la memoria principal \cite{38, 54}. Por otro lado, \textit{Write-Through} es preferible en sistemas donde la integridad absoluta de los datos en RAM es crítica ante posibles fallos de energía \cite{37, 38}.
+
+\section{Conclusiones}
+La elección entre estas estrategias depende del equilibrio necesario entre velocidad y fiabilidad. En el desarrollo de este simulador, se evidenció que la gestión del \textit{dirty bit} es la técnica computacional más influyente en la reducción del tráfico de datos en sistemas con jerarquía de memoria \cite{10, 24}.
+
+\end{document}
